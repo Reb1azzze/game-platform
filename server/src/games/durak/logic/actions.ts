@@ -41,7 +41,7 @@ export function attackCard(state: GameState, playerId: string, card: Card): Acti
         table: newTable,
     };
 
-    return { state: replenishHands(newState), success: true };
+    return { state: newState, success: true };
 }
 
 // ============================================
@@ -78,7 +78,7 @@ export function defendCard(
         table: newTable,
     };
 
-    return { state: replenishHands(newState), success: true };
+    return { state: newState, success: true };
 }
 
 // ============================================
@@ -254,13 +254,15 @@ function endTurn(
         }
     }
 
-    return {
+    const clearedState: GameState = {
         ...state,
         table: [],
         attackerId: newAttackerId,
         defenderId: newDefenderId,
         phase,
     };
+
+    return replenishHands(clearedState);
 }
 
 function replenishHands(state: GameState): GameState {
