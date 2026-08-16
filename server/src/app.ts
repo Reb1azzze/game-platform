@@ -1,0 +1,23 @@
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import { createServer } from 'http';
+import { roomsRouter } from './routes/rooms';
+import { createSocketServer } from './core/socket';
+
+export const app = express();
+export const httpServer = createServer(app);
+
+app.use(cors());
+app.use(express.json());
+
+app.get('/', (req: Request, res: Response) => {
+    res.json({ message: 'Durak API 🃏' });
+});
+
+app.get('/health', (req: Request, res: Response) => {
+    res.json({ status: 'ok' });
+});
+
+app.use('/api/rooms', roomsRouter);
+
+export const io = createSocketServer(httpServer);
