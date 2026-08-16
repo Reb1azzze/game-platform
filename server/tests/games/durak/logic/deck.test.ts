@@ -1,4 +1,4 @@
-import { createDeck, shuffleDeck, dealCards } from './deck';
+import { createDeck, shuffleDeck, dealCards } from '../../../../src/games/durak/logic/deck';
 
 describe('createDeck', () => {
     it('создаёт колоду из 36 карт', () => {
