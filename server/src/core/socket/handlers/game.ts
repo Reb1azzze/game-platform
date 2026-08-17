@@ -27,6 +27,15 @@ export function setupGameHandlers(socket: Socket, io: Server) {
         console.log(`🎮 Game started in room ${roomId}`);
     });
 
+    // Клиент просит актуальное состояние (при входе на страницу или реконнекте)
+    socket.on('game:sync', ({ roomId }: { roomId: string }) => {
+        const state = gamesStore.getGame(roomId);
+        if (!state) {
+            return socket.emit('game:error', { message: 'Игра ещё не начата' });
+        }
+        socket.emit('game:state', toClientState(state, socket.id));
+    });
+
     // Все игровые действия идут через один универсальный обработчик
     socket.on('game:attack', ({ roomId, card }) => {
         applyAction(socket, io, roomId, (s) => attackCard(s, socket.id, card));

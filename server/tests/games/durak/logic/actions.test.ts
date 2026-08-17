@@ -165,6 +165,7 @@ describe('finishTurn', () => {
             expect(r3.success).toBe(true);
             expect(r3.state.table).toHaveLength(0);
             expect(r3.state.attackerId).toBe(state.defenderId);
+            expect(r3.state.attackerId).not.toBe(r3.state.defenderId);
         }
     });
 });

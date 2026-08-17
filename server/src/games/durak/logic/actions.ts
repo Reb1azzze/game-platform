@@ -242,7 +242,8 @@ function endTurn(
         newDefenderId = state.players[nextDefenderIdx].id;
     } else {
         newAttackerId = state.defenderId!;
-        const nextDefenderIdx = (attackerIndex + 1) % playersCount;
+        const newAttackerIndex = state.players.findIndex((p) => p.id === newAttackerId);
+        const nextDefenderIdx = (newAttackerIndex + 1) % playersCount;
         newDefenderId = state.players[nextDefenderIdx].id;
     }
 
