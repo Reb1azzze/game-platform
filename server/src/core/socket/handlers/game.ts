@@ -3,7 +3,7 @@ import * as roomsStore from '../../../store/rooms';
 import * as gamesStore from '../../../store/games';
 import { createGame } from '../../../games/durak/logic/game';
 import {
-    attackCard, defendCard, takeCards, finishTurn, transferCard, pass,
+    attackCard, defendCard, takeCards, finishTurn, transferCard,
     ActionResult,
 } from '../../../games/durak/logic/actions';
 import { GameState } from '../../../games/durak/logic/types';
@@ -55,10 +55,6 @@ export function setupGameHandlers(socket: Socket, io: Server) {
 
     socket.on('game:transfer', ({ roomId, card }) => {
         applyAction(socket, io, roomId, (s) => transferCard(s, socket.id, card));
-    });
-
-    socket.on('game:pass', ({ roomId, card }) => {
-        applyAction(socket, io, roomId, (s) => pass(s, socket.id, card));
     });
 }
 

@@ -40,7 +40,8 @@ export function createGame(players: Player[], config: Partial<GameConfig> = {}):
         table: [],
         phase: 'playing',
         config: gameConfig,
-    };
+        loserId: null,
+        activeAtTurnStart: [],
 }
 
 function findFirstAttacker(players: Player[], trumpSuit: Suit): string {
@@ -64,4 +65,4 @@ function findNextDefender(players: Player[], attackerId: string): string {
     const attackerIndex = players.findIndex((p) => p.id === attackerId);
     const defenderIndex = (attackerIndex + 1) % players.length;
     return players[defenderIndex].id;
-}
+}}

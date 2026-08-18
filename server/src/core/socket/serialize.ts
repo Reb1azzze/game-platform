@@ -11,14 +11,15 @@ export interface ClientPlayer {
 export interface ClientGameState {
     myId: string;
     players: ClientPlayer[];
-    deckCount: number;      // сколько карт в колоде (сами карты скрыты)
-    trumpCard: Card | null; // козырь виден всем
+    deckCount: number;
+    trumpCard: Card | null;
     trumpSuit: Suit | null;
     attackerId: string | null;
     defenderId: string | null;
-    table: TablePair[];     // стол виден всем
+    table: TablePair[];
     phase: GamePhase;
     config: GameConfig;
+    loserId: string | null;
 }
 
 // Превращаем полное состояние сервера в версию для конкретного игрока
@@ -39,5 +40,6 @@ export function toClientState(state: GameState, playerId: string): ClientGameSta
         table: state.table,
         phase: state.phase,
         config: state.config,
+        loserId: state.loserId,
     };
 }

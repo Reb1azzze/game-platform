@@ -1,4 +1,4 @@
-import { Card, GameState, TablePair } from './types';
+import {Card, GameState, Player, TablePair} from './types';
 import { canBeat } from './rules';
 import { dealCards } from './deck';
 
@@ -10,15 +10,91 @@ export interface ActionResult {
     error?: string;
 }
 
+function getNextActivePlayerIndex(players: Player[], startIndex: number, activeIds?: string[]): number {
+    const count = players.length;
+    const active = activeIds ?? players.filter(p => p.hand.length > 0).map(p => p.id);
+
+    for (let i = 1; i <= count; i++) {
+        const idx = (startIndex + i) % count;
+        const p = players[idx];
+        if (active.includes(p.id) && p.hand.length > 0) return idx;
+    }
+    return startIndex;
+}
+
+function findTransferTarget(players: Player[], defenderIndex: number, activeIds: string[]): number {
+    const count = players.length;
+    for (let i = 1; i < count; i++) {
+        const idx = (defenderIndex + i) % count;
+        const p = players[idx];
+        // Ищем только среди тех, кто был активен на начало хода И имеет карты сейчас
+        if (activeIds.includes(p.id) && p.hand.length > 0) return idx;
+    }
+    return -1;
+}
+
 // ============================================
 // АТАКА
 // ============================================
 
 export function attackCard(state: GameState, playerId: string, card: Card): ActionResult {
-    // Валидация правила: подброс должен быть того же номинала
-    if (state.table.length > 0) {
+    if (state.phase !== 'playing') {
+        return { state, success: false, error: 'Игра не в активной фазе' };
+    }
+
+    let newState = { ...state };
+
+    if (state.table.length === 0) {
+        if (state.attackerId !== playerId) {
+            return { state, success: false, error: 'Сейчас не ваш ход' };
+        }
+        newState.activeAtTurnStart = state.players
+            .filter(p => p.hand.length > 0)
+            .map(p => p.id);
+    } else {
+        // Защитник никогда не может подкидывать
+        if (state.defenderId === playerId) {
+            return { state, success: false, error: 'Защитник не может подкидывать' };
+        }
+
+        // 1. Проверка snapshot: игрок должен был быть активен на начало хода
+        if (!newState.activeAtTurnStart.includes(playerId)) {
+            return { state, success: false, error: 'Вы не можете подкидывать' };
+        }
+
+        // 2. Проверка соседей: подкидывают только атакующий и правый сосед защитника
+        const defenderIndex = newState.players.findIndex(p => p.id === newState.defenderId);
+        const count = newState.players.length;
+
+        // Ищем правого соседа (следующий активный после защитника, не атакующий)
+        let rightNeighborId: string | null = null;
+        for (let i = 1; i < count; i++) {
+            const idx = (defenderIndex + i) % count;
+            const p = newState.players[idx];
+            if (p.id === newState.attackerId) continue;
+            if (p.hand.length > 0) {
+                rightNeighborId = p.id;
+                break;
+            }
+        }
+
+        const isAttacker = playerId === newState.attackerId;
+        const isRightNeighbor = playerId === rightNeighborId;
+
+        if (!isAttacker && !isRightNeighbor) {
+            return { state, success: false, error: 'Вы не можете подкидывать' };
+        }
+    }
+
+    const player = newState.players.find((p) => p.id === playerId);
+    if (!player || !player.hand.some((c) => cardsEqual(c, card))) {
+        return { state, success: false, error: 'У вас нет такой карты' };
+    }
+
+    // Валидация подброса
+    if (newState.table.length > 0) {
         const ranksOnTable = new Set<number>();
-        for (const pair of state.table) {
+        for (const pair of newState.table) {
             ranksOnTable.add(pair.attack.rank);
             if (pair.defense) ranksOnTable.add(pair.defense.rank);
         }
@@ -27,21 +103,27 @@ export function attackCard(state: GameState, playerId: string, card: Card): Acti
         }
     }
 
-    const newPlayers = state.players.map((p) => {
+    // Ограничение: нельзя подкинуть больше, чем защитник сможет отбить
+    const defender = newState.players.find(p => p.id === newState.defenderId);
+    if (!defender) return { state, success: false, error: 'Нет защитника' };
+    const unbeatCount = newState.table.filter(p => !p.defense).length;
+    if (unbeatCount >= defender.hand.length) {
+        return { state, success: false, error: 'У защитника не хватит карт' };
+    }
+
+    const newPlayers = newState.players.map((p) => {
         if (p.id === playerId) {
             return { ...p, hand: p.hand.filter((c) => !cardsEqual(c, card)) };
         }
         return p;
     });
 
-    const newTable: TablePair[] = [...state.table, { attack: card, defense: null }];
-    const newState: GameState = {
-        ...state,
-        players: newPlayers,
-        table: newTable,
-    };
+    const newTable: TablePair[] = [...newState.table, { attack: card, defense: null }];
 
-    return { state: newState, success: true };
+    return {
+        state: { ...newState, players: newPlayers, table: newTable },
+        success: true,
+    };
 }
 
 // ============================================
@@ -56,7 +138,6 @@ export function defendCard(
 ): ActionResult {
     const pair = state.table[tableIndex];
 
-    // Валидация правила: защита должна бить атаку
     if (!state.trumpSuit || !canBeat(pair.attack, defenseCard, state.trumpSuit)) {
         return { state, success: false, error: 'Этой картой нельзя побить' };
     }
@@ -72,13 +153,10 @@ export function defendCard(
         return p;
     });
 
-    const newState: GameState = {
-        ...state,
-        players: newPlayers,
-        table: newTable,
+    return {
+        state: { ...state, players: newPlayers, table: newTable },
+        success: true,
     };
-
-    return { state: newState, success: true };
 }
 
 // ============================================
@@ -122,7 +200,7 @@ export function finishTurn(state: GameState, playerId: string): ActionResult {
 }
 
 // ============================================
-// ПЕРЕВОД АТАКИ (режим transfer)
+// ПЕРЕВОД АТАКИ
 // ============================================
 
 export function transferCard(
@@ -132,6 +210,10 @@ export function transferCard(
 ): ActionResult {
     if (state.config.mode !== 'transfer') {
         return { state, success: false, error: 'Перевод разрешён только в режиме transfer' };
+    }
+
+    if (state.defenderId !== playerId) {
+        return { state, success: false, error: 'Только защитник может переводить' };
     }
 
     if (state.table.length === 0) {
@@ -148,6 +230,34 @@ export function transferCard(
         return { state, success: false, error: 'Нужна карта того же номинала' };
     }
 
+    const defender = state.players.find((p) => p.id === playerId);
+    if (!defender || !defender.hand.some((c) => cardsEqual(c, card))) {
+        return { state, success: false, error: 'У вас нет такой карты' };
+    }
+
+    // 👇 ИСПРАВЛЕНО: используем snapshot активных игроков
+    const currentDefenderIndex = state.players.findIndex((p) => p.id === playerId);
+    const activeIds = state.activeAtTurnStart.length > 0
+        ? state.activeAtTurnStart
+        : state.players.filter(p => p.hand.length > 0).map(p => p.id);
+
+    const nextDefenderIndex = findTransferTarget(state.players, currentDefenderIndex, activeIds);
+
+    if (nextDefenderIndex === -1) {
+        return { state, success: false, error: 'Некому передать' };
+    }
+
+    const nextDefender = state.players[nextDefenderIndex];
+    const cardsToDefend = state.table.length + 1;
+
+    if (nextDefender.hand.length < cardsToDefend) {
+        return {
+            state,
+            success: false,
+            error: `У игрока ${nextDefender.name} всего ${nextDefender.hand.length} карт — не сможет отбить ${cardsToDefend}`,
+        };
+    }
+
     const newPlayers = state.players.map((p) => {
         if (p.id === playerId) {
             return { ...p, hand: p.hand.filter((c) => !cardsEqual(c, card)) };
@@ -157,63 +267,16 @@ export function transferCard(
 
     const newTable: TablePair[] = [...state.table, { attack: card, defense: null }];
 
-    const playersCount = state.players.length;
-    const currentDefenderIndex = state.players.findIndex((p) => p.id === playerId);
-    const newAttackerId = playerId;
-    const newDefenderIndex = (currentDefenderIndex + 1) % playersCount;
-    const newDefenderId = state.players[newDefenderIndex].id;
-
-    const newState: GameState = {
-        ...state,
-        players: newPlayers,
-        table: newTable,
-        attackerId: newAttackerId,
-        defenderId: newDefenderId,
+    return {
+        state: {
+            ...state,
+            players: newPlayers,
+            table: newTable,
+            attackerId: playerId,
+            defenderId: nextDefender.id,
+        },
+        success: true,
     };
-
-    return { state: replenishHands(newState), success: true };
-}
-
-// ============================================
-// ПРОЕЗДНОЙ (режим passing)
-// ============================================
-
-export function pass(state: GameState, playerId: string, trumpCard: Card): ActionResult {
-    if (state.config.mode !== 'passing') {
-        return { state, success: false, error: 'Проездной разрешён только в режиме passing' };
-    }
-
-    if (state.table.length === 0) {
-        return { state, success: false, error: 'На столе нет карт' };
-    }
-
-    const hasDefense = state.table.some((pair) => pair.defense !== null);
-    if (hasDefense) {
-        return { state, success: false, error: 'Нельзя проехать после начала защиты' };
-    }
-
-    if (!state.trumpSuit || trumpCard.suit !== state.trumpSuit) {
-        return { state, success: false, error: 'Проехать можно только козырем' };
-    }
-
-    const hasMatchingRank = state.table.some((pair) => pair.attack.rank === trumpCard.rank);
-    if (!hasMatchingRank) {
-        return { state, success: false, error: 'Козырь не совпадает по номиналу с картами на столе' };
-    }
-
-    const playersCount = state.players.length;
-    const currentDefenderIndex = state.players.findIndex((p) => p.id === playerId);
-    const newAttackerId = playerId;
-    const newDefenderIndex = (currentDefenderIndex + 1) % playersCount;
-    const newDefenderId = state.players[newDefenderIndex].id;
-
-    const newState: GameState = {
-        ...state,
-        attackerId: newAttackerId,
-        defenderId: newDefenderId,
-    };
-
-    return { state: newState, success: true };
 }
 
 // ============================================
@@ -228,30 +291,29 @@ function endTurn(
     state: GameState,
     opts: { defenderTook: boolean }
 ): GameState {
-    const playersCount = state.players.length;
-    const defenderIndex = state.players.findIndex((p) => p.id === state.defenderId);
-    const attackerIndex = state.players.findIndex((p) => p.id === state.attackerId);
+    const players = state.players;
+    const defenderIndex = players.findIndex((p) => p.id === state.defenderId);
 
     let newAttackerId: string;
     let newDefenderId: string;
 
     if (opts.defenderTook) {
-        const nextAttackerIdx = (defenderIndex + 1) % playersCount;
-        newAttackerId = state.players[nextAttackerIdx].id;
-        const nextDefenderIdx = (nextAttackerIdx + 1) % playersCount;
-        newDefenderId = state.players[nextDefenderIdx].id;
+        const nextAttackerIdx = getNextActivePlayerIndex(players, defenderIndex, state.activeAtTurnStart);
+        newAttackerId = players[nextAttackerIdx].id;
+        const nextDefenderIdx = getNextActivePlayerIndex(players, nextAttackerIdx, state.activeAtTurnStart);
+        newDefenderId = players[nextDefenderIdx].id;
     } else {
-        newAttackerId = state.defenderId!;
-        const newAttackerIndex = state.players.findIndex((p) => p.id === newAttackerId);
-        const nextDefenderIdx = (newAttackerIndex + 1) % playersCount;
-        newDefenderId = state.players[nextDefenderIdx].id;
-    }
+        const defender = players[defenderIndex];
 
-    let phase = state.phase;
-    if (state.deck.length === 0) {
-        const playerWithoutCards = state.players.find((p) => p.hand.length === 0);
-        if (playerWithoutCards) {
-            phase = 'finished';
+        if (defender.hand.length > 0 || state.deck.length > 0) {
+            newAttackerId = defender.id;
+            const nextDefenderIdx = getNextActivePlayerIndex(players, defenderIndex, state.activeAtTurnStart);
+            newDefenderId = players[nextDefenderIdx].id;
+        } else {
+            const nextAttackerIdx = getNextActivePlayerIndex(players, defenderIndex, state.activeAtTurnStart);
+            newAttackerId = players[nextAttackerIdx].id;
+            const nextDefenderIdx = getNextActivePlayerIndex(players, nextAttackerIdx, state.activeAtTurnStart);
+            newDefenderId = players[nextDefenderIdx].id;
         }
     }
 
@@ -260,10 +322,38 @@ function endTurn(
         table: [],
         attackerId: newAttackerId,
         defenderId: newDefenderId,
-        phase,
+        activeAtTurnStart: [], // 👈 Сбрасываем snapshot для следующего хода
     };
 
-    return replenishHands(clearedState);
+    let finalState = replenishHands(clearedState);
+
+    // Финальная проверка: если атакующий без карт, пропускаем
+    const finalAttacker = finalState.players.find(p => p.id === finalState.attackerId);
+    if (finalAttacker && finalAttacker.hand.length === 0) {
+        const attackerIndex = finalState.players.findIndex(p => p.id === finalState.attackerId);
+        const nextIdx = getNextActivePlayerIndex(finalState.players, attackerIndex);
+        finalState = {
+            ...finalState,
+            attackerId: finalState.players[nextIdx].id,
+        };
+    }
+
+    // Проверяем конец игры
+    let phase = finalState.phase;
+    let loserId = finalState.loserId ?? null;
+
+    if (finalState.deck.length === 0) {
+        const playersWithCards = finalState.players.filter(p => p.hand.length > 0);
+        if (playersWithCards.length === 0) {
+            phase = 'finished';
+            loserId = null; // 👈 Ничья
+        } else if (playersWithCards.length === 1) {
+            phase = 'finished';
+            loserId = playersWithCards[0].id;
+        }
+    }
+
+    return { ...finalState, phase, loserId };
 }
 
 function replenishHands(state: GameState): GameState {
@@ -273,12 +363,24 @@ function replenishHands(state: GameState): GameState {
     const newPlayers = [...state.players];
 
     const orderedIds: string[] = [];
+
+    // 1. Атакующий первым
     if (state.attackerId) orderedIds.push(state.attackerId);
+
+    // 2. Все остальные по кругу начиная с защитника+1
+    const defenderIndex = newPlayers.findIndex(p => p.id === state.defenderId);
+    const count = newPlayers.length;
+    for (let i = 1; i < count; i++) {
+        const idx = (defenderIndex + i) % count;
+        const p = newPlayers[idx];
+        if (p.id !== state.attackerId && p.id !== state.defenderId) {
+            orderedIds.push(p.id);
+        }
+    }
+
+    // 3. Защитник ПОСЛЕДНИМ
     if (state.defenderId && state.defenderId !== state.attackerId) {
         orderedIds.push(state.defenderId);
-    }
-    for (const p of newPlayers) {
-        if (!orderedIds.includes(p.id)) orderedIds.push(p.id);
     }
 
     for (const playerId of orderedIds) {

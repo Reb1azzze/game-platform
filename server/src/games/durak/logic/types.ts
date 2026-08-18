@@ -1,5 +1,5 @@
 // Режимы игры
-export type GameMode = 'classic' | 'transfer' | 'passing';
+export type GameMode = 'classic' | 'transfer';
 
 export interface GameConfig {
     mode: GameMode;
@@ -39,4 +39,6 @@ export interface GameState {
     table: TablePair[];
     phase: GamePhase;
     config: GameConfig;
+    loserId: string | null;
+    activeAtTurnStart: string[];
 }

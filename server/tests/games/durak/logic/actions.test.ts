@@ -1,4 +1,4 @@
-import { attackCard, defendCard, takeCards, finishTurn, transferCard, pass } from '../../../../src/games/durak/logic/actions';
+import { attackCard, defendCard, takeCards, finishTurn, transferCard } from '../../../../src/games/durak/logic/actions';
 import { createGame } from '../../../../src/games/durak/logic/game';
 import { Card, GameState, Player, GameConfig } from '../../../../src/games/durak/logic/types';
 
@@ -185,7 +185,12 @@ describe('transferCard (переводной)', () => {
                         card('diamonds', 9),
                     ],
                 },
-                { id: 'p3', name: 'Следующий', hand: [] },
+                // 👇 Даём p3 достаточно карт, чтобы он мог отбить после перевода
+                {
+                    id: 'p3',
+                    name: 'Следующий',
+                    hand: [card('spades', 10), card('hearts', 10), card('clubs', 10)],
+                },
             ],
             deck: [],
             trumpCard: card('clubs', 6),
@@ -195,6 +200,8 @@ describe('transferCard (переводной)', () => {
             table: [{ attack: card('spades', 7), defense: null }],
             phase: 'playing',
             config: { mode },
+            loserId: null,
+            activeAtTurnStart: [],
         };
     }
 
@@ -210,6 +217,37 @@ describe('transferCard (переводной)', () => {
         expect(result.state.defenderId).toBe('p3');
         const pastDefender = result.state.players.find((p) => p.id === 'p2');
         expect(pastDefender?.hand).toHaveLength(1);
+    });
+
+    it('отказывает в переводе, если у следующего защитника мало карт', () => {
+        // 👇 НОВЫЙ ТЕСТ: специально проверяем запрет перевода
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [card('clubs', 8)] },
+                {
+                    id: 'p2',
+                    name: 'P2 (переводит)',
+                    hand: [card('hearts', 7), card('diamonds', 9)],
+                },
+                // У p3 только 1 карта, а нужно отбить 2
+                { id: 'p3', name: 'P3', hand: [card('spades', 10)] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 7), defense: null }],
+            phase: 'playing',
+            config: { mode: 'transfer' },
+            loserId: null,
+            activeAtTurnStart: [],
+        };
+
+        const result = transferCard(state, 'p2', card('hearts', 7));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('не сможет отбить');
     });
 
     it('отказывает, если режим не transfer', () => {
@@ -238,22 +276,180 @@ describe('transferCard (переводной)', () => {
     });
 });
 
-describe('pass (проездной)', () => {
-    function makePassingState(
-        mode: GameConfig['mode'] = 'passing'
-    ): GameState {
+describe('attackCard — подбрасывание (крайние соседи)', () => {
+    function makeThrowState(): GameState {
         return {
             players: [
-                { id: 'p1', name: 'Прошлый атакующий', hand: [card('spades', 9)] },
                 {
-                    id: 'p2',
-                    name: 'Защитник (проезжает)',
+                    id: 'p1',
+                    name: 'Атакующий',
                     hand: [
-                        card('clubs', 7),
-                        card('hearts', 10),
+                        card('hearts', 10),  // может подкинуть (тот же номинал)
+                        card('hearts', 8),   // для теста "другого номинала"
                     ],
                 },
-                { id: 'p3', name: 'Следующий', hand: [] },
+                {
+                    id: 'p2',
+                    name: 'Защитник',
+                    hand: Array.from({ length: 6 }, (_, i) => card('clubs', (6 + i) as any)),
+                },
+                {
+                    id: 'p3',
+                    name: 'Правый сосед',
+                    hand: [card('diamonds', 10), card('hearts', 8)], // может подкинуть
+                },
+                {
+                    id: 'p4',
+                    name: 'Не сосед',
+                    hand: [card('spades', 10), card('clubs', 8)], // НЕ может подкинуть
+                },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 10), defense: null }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2', 'p3', 'p4'],
+        };
+    }
+
+    it('атакующий может подкинуть карту того же номинала', () => {
+        const state = makeThrowState();
+        const result = attackCard(state, 'p1', card('hearts', 10));
+
+        expect(result.success).toBe(true);
+        expect(result.state.table).toHaveLength(2);
+    });
+
+    it('правый сосед защитника (p3) может подкинуть', () => {
+        const state = makeThrowState();
+        const result = attackCard(state, 'p3', card('diamonds', 10));
+
+        expect(result.success).toBe(true);
+        expect(result.state.table).toHaveLength(2);
+    });
+
+    it('не-сосед (p4) НЕ может подкинуть', () => {
+        const state = makeThrowState();
+        const result = attackCard(state, 'p4', card('spades', 10));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('не можете подкидывать');
+    });
+
+    it('защитник НЕ может подкинуть', () => {
+        const state = makeThrowState();
+        const result = attackCard(state, 'p2', card('clubs', 10));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Защитник не может подкидывать');
+    });
+
+    it('нельзя подкинуть карту другого номинала', () => {
+        const state = makeThrowState();
+        // p1 пытается подкинуть hearts 8, но на столе spades 10 — номиналы разные
+        const result = attackCard(state, 'p1', card('hearts', 8));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Нельзя подбросить');
+    });
+});
+
+describe('пропуск игроков без карт', () => {
+    it('endTurn: пропускает игрока без карт при смене ролей', () => {
+        // 4 игрока: p1 (атакующий), p2 (защитник), p3 (без карт), p4
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [card('spades', 10)] },
+                { id: 'p2', name: 'P2', hand: [card('hearts', 8)] },
+                { id: 'p3', name: 'P3', hand: [] }, // без карт
+                { id: 'p4', name: 'P4', hand: [card('clubs', 7)] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 9), defense: card('hearts', 10) }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2', 'p4'],
+        };
+
+        const result = finishTurn(state, 'p1');
+
+        expect(result.success).toBe(true);
+        // После "бито": p2 (защитник) становится атакующим
+        expect(result.state.attackerId).toBe('p2');
+        // Защитник — следующий активный после p2: p3 пропущен, значит p4
+        expect(result.state.defenderId).toBe('p4');
+    });
+
+    it('attackCard: правый сосед-без-карт пропускается, подкидывает следующий активный', () => {
+        // 4 игрока: p1 (атакующий), p2 (защитник), p3 (без карт), p4 (активный)
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [card('spades', 10)] },
+                { id: 'p2', name: 'P2', hand: Array.from({ length: 6 }, (_, i) => card('hearts', (6 + i) as any)) },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4', hand: [card('clubs', 10)] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 9), defense: null }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2', 'p4'],
+        };
+
+        // p4 должен смочь подкинуть (как "новый" правый сосед)
+        const result = attackCard(state, 'p4', card('clubs', 10));
+        expect(result.success).toBe(false); // у p4 ранг 10, а на столе 9
+        expect(result.error).toContain('Нельзя подбросить');
+    });
+
+    it('attackCard: игрок p4 c подходящим номиналом подкидывает', () => {
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [card('spades', 10)] },
+                { id: 'p2', name: 'P2', hand: Array.from({ length: 6 }, (_, i) => card('hearts', (6 + i) as any)) },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4', hand: [card('clubs', 9)] }, // тот же номинал, что на столе
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 9), defense: null }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2', 'p4'],
+        };
+
+        const result = attackCard(state, 'p4', card('clubs', 9));
+        expect(result.success).toBe(true);
+        expect(result.state.table).toHaveLength(2);
+    });
+
+    it('transferCard: перевод на атакующего работает (он становится защитником)', () => {
+        // 4 игрока: p3 и p4 без карт, p1 (атакующий) имеет 3 карты — достаточно
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1 (атакующий)', hand: [card('clubs', 8), card('hearts', 8), card('spades', 8)] },
+                { id: 'p2', name: 'P2 (переводит)', hand: [card('hearts', 7)] },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4', hand: [] },
             ],
             deck: [],
             trumpCard: card('clubs', 6),
@@ -262,55 +458,163 @@ describe('pass (проездной)', () => {
             defenderId: 'p2',
             table: [{ attack: card('spades', 7), defense: null }],
             phase: 'playing',
-            config: { mode },
+            config: { mode: 'transfer' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2'],
         };
-    }
 
-    it('успешно проезжает: защитник становится атакующим, карта остаётся в руке', () => {
-        const state = makePassingState();
-        const trump = card('clubs', 7);
-
-        const result = pass(state, 'p2', trump);
+        const result = transferCard(state, 'p2', card('hearts', 7));
 
         expect(result.success).toBe(true);
+        expect(result.state.table).toHaveLength(2);
+        // p2 (переводящий) стал атакующим
         expect(result.state.attackerId).toBe('p2');
+        // p1 (прошлый атакующий) стал защитником — это ПРАВИЛЬНО!
+        expect(result.state.defenderId).toBe('p1');
+    });
+
+    it('transferCard: перевод на атакующего не проходит, если у него мало карт', () => {
+        // p1 (атакующий) имеет только 1 карту, но отбивать нужно 2
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1 (атакующий)', hand: [card('clubs', 8)] },
+                { id: 'p2', name: 'P2 (переводит)', hand: [card('hearts', 7)] },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4', hand: [] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 7), defense: null }],
+            phase: 'playing',
+            config: { mode: 'transfer' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p2'],
+        };
+
+        const result = transferCard(state, 'p2', card('hearts', 7));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('не сможет отбить');
+    });
+
+    it('transferCard: перевод работает, когда p4 с картами, а p1 и p3 без', () => {
+        // 4 игрока: p4 атакует p2, p1 и p3 без карт
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [] },
+                { id: 'p2', name: 'P2 (переводит)', hand: [card('hearts', 7), card('clubs', 8)] },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4 (атакующий)', hand: [card('clubs', 10), card('diamonds', 10), card('hearts', 10)] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p4',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 7), defense: null }],
+            phase: 'playing',
+            config: { mode: 'transfer' },
+            loserId: null,
+            activeAtTurnStart: ['p2', 'p4'],
+        };
+
+        const result = transferCard(state, 'p2', card('hearts', 7));
+
+        expect(result.success).toBe(true);
+        // p2 (переводящий) стал атакующим
+        expect(result.state.attackerId).toBe('p2');
+        // p4 (прошлый атакующий) стал защитником
+        expect(result.state.defenderId).toBe('p4');
+        expect(result.state.table).toHaveLength(2);
+    });
+
+    it('transferCard: отказывает, если ВСЕ игроки (включая атакующего) без карт', () => {
+        // Реально некому передать — даже атакующий без карт
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1 (атакующий)', hand: [] },
+                { id: 'p2', name: 'P2 (переводит)', hand: [card('hearts', 7)] },
+                { id: 'p3', name: 'P3', hand: [] },
+                { id: 'p4', name: 'P4', hand: [] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 7), defense: null }],
+            phase: 'playing',
+            config: { mode: 'transfer' },
+            loserId: null,
+            activeAtTurnStart: ['p2'],
+        };
+
+        const result = transferCard(state, 'p2', card('hearts', 7));
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Некому передать');
+    });
+    it('endTurn: защитник без карт после "бито" пропускает ход', () => {
+        // p2 (защитник) отбился и у него 0 карт
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [card('spades', 10)] },
+                { id: 'p2', name: 'P2', hand: [] }, // защитник без карт
+                { id: 'p3', name: 'P3', hand: [card('hearts', 8)] },
+                { id: 'p4', name: 'P4', hand: [card('clubs', 7)] },
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 9), defense: card('hearts', 10) }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p1', 'p3', 'p4'],
+        };
+
+        const result = finishTurn(state, 'p1');
+
+        expect(result.success).toBe(true);
+        // p2 без карт — пропускается
+        // Атакующий = следующий активный после p2 = p3
+        expect(result.state.attackerId).toBe('p3');
+        // Защитник = следующий активный после p3 = p4
+        expect(result.state.defenderId).toBe('p4');
+    });
+
+    it('endTurn: атакующий без карт пропускается', () => {
+        // Искусственный случай: somehow атакующий остался без карт
+        const state: GameState = {
+            players: [
+                { id: 'p1', name: 'P1', hand: [] }, // без карт
+                { id: 'p2', name: 'P2', hand: [card('hearts', 8)] },
+                { id: 'p3', name: 'P3', hand: [card('clubs', 7)] },
+                { id: 'p4', name: 'P4', hand: [] }, // без карт
+            ],
+            deck: [],
+            trumpCard: card('clubs', 6),
+            trumpSuit: 'clubs',
+            attackerId: 'p1',
+            defenderId: 'p2',
+            table: [{ attack: card('spades', 9), defense: card('hearts', 10) }],
+            phase: 'playing',
+            config: { mode: 'classic' },
+            loserId: null,
+            activeAtTurnStart: ['p2', 'p3'],
+        };
+
+        const result = finishTurn(state, 'p1');
+
+        expect(result.success).toBe(true);
+        // После "бито": p2 (защитник) должен стать атакующим (у него есть карты)
+        expect(result.state.attackerId).toBe('p2');
+        // Защитник = следующий активный после p2: p3 (p4 без карт пропускается)
         expect(result.state.defenderId).toBe('p3');
-        const pastDefender = result.state.players.find((p) => p.id === 'p2');
-        expect(pastDefender?.hand).toHaveLength(2);
-        expect(pastDefender?.hand.some((c) => cardsEqual(c, trump))).toBe(true);
-        expect(result.state.table).toHaveLength(1);
-    });
-
-    it('отказывает, если режим не passing', () => {
-        const state = makePassingState('classic');
-        const result = pass(state, 'p2', card('clubs', 7));
-
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('только в режиме passing');
-    });
-
-    it('отказывает, если карта не козырь', () => {
-        const state = makePassingState();
-        const result = pass(state, 'p2', card('hearts', 7));
-
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('только козырем');
-    });
-
-    it('отказывает, если номинал козыря не совпадает', () => {
-        const state = makePassingState();
-        const result = pass(state, 'p2', card('clubs', 10));
-
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('не совпадает по номиналу');
-    });
-
-    it('отказывает, если защитник уже начал отбиваться', () => {
-        const state = makePassingState();
-        state.table[0].defense = card('diamonds', 10);
-        const result = pass(state, 'p2', card('clubs', 7));
-
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('после начала защиты');
     });
 });
