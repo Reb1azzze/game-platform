@@ -55,7 +55,6 @@ function HomePage() {
                     >
                         <option value="classic">Классический</option>
                         <option value="transfer">Переводной</option>
-                        <option value="passing">Проездной</option>
                     </select>
                 </div>
 
