@@ -3,6 +3,7 @@ import cors from 'cors';
 import { createServer } from 'http';
 import { roomsRouter } from './routes/rooms';
 import { createSocketServer } from './core/socket';
+import authRoutes from './routes/auth';
 
 export const app = express();
 export const httpServer = createServer(app);
@@ -19,5 +20,7 @@ app.get('/health', (req: Request, res: Response) => {
 });
 
 app.use('/api/rooms', roomsRouter);
+
+app.use('/api/auth', authRoutes);
 
 export const io = createSocketServer(httpServer);

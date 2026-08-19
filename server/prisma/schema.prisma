@@ -1,0 +1,105 @@
+// Генератор TypeScript-клиента
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Подключение к БД
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ПОЛЬЗОВАТЕЛЬ (базовая информация)
+// ============================================
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  nickname     String   @unique
+
+  // Уровень — растёт за каждую сыгранную игру (в любой игре)
+  level        Int      @default(1)
+  experience   Int      @default(0) // Накопленный опыт
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Связи
+  gameStats      UserGameStats[]   // Статистика по каждой игре
+  participations GameParticipant[] // В каких партиях участвовал
+  lostGames      Game[]            @relation("LoserGames") // Партии, где проиграл
+
+  @@map("users")
+}
+
+// ============================================
+// СТАТИСТИКА ПОЛЬЗОВАТЕЛЯ ПО ИГРЕ
+// (одна запись на пару User + GameType)
+// ============================================
+model UserGameStats {
+  id       String   @id @default(uuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameType GameType
+
+  // Рейтинг в конкретной игре (скилл)
+  rating      Int @default(1000)
+  gamesPlayed Int @default(0)
+  wins        Int @default(0)
+  losses      Int @default(0)
+
+  updatedAt DateTime @updatedAt
+
+  // Уникальность: одна запись на пару (user, game)
+  @@unique([userId, gameType])
+  @@map("user_game_stats")
+}
+
+// ============================================
+// ПАРТИЯ (одна сыгранная игра)
+// ============================================
+model Game {
+  id       String   @id @default(uuid())
+  gameType GameType // Какая игра (дурак, покер, шахматы...)
+  mode     String   // Режим игры ("classic", "transfer" для дурака)
+
+  // Проигравший (в дураке — дурак). Null = ничья
+  loserId String?
+  loser   User?    @relation("LoserGames", fields: [loserId], references: [id])
+
+  startedAt DateTime  @default(now())
+  endedAt   DateTime? // null если игра ещё идёт
+
+  participants GameParticipant[]
+
+  @@map("games")
+}
+
+// ============================================
+// УЧАСТНИК ПАРТИИ (связь User ↔ Game)
+// ============================================
+model GameParticipant {
+  id     String @id @default(uuid())
+  gameId String
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now())
+
+  @@map("game_participants")
+}
+
+// ============================================
+// ENUM'ы
+// ============================================
+
+// Типы игр на платформе
+enum GameType {
+  DURAK
+  // POKER
+  // CHESS
+  // UNO
+  // DOMINO
+}

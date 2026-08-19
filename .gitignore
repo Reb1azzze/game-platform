@@ -12,10 +12,14 @@ build/
 
 # Окружение
 .env
+.env.test
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+
+# Prisma сгенерированный клиент
+.prisma/
 
 # Логи
 npm-debug.log*
