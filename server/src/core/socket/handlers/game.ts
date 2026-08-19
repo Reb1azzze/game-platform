@@ -8,9 +8,9 @@ import {
 } from '../../../games/durak/logic/actions';
 import { GameState } from '../../../games/durak/logic/types';
 import { toClientState } from '../serialize';
+import { startTurnTimer, clearTurnTimer, getTimer } from '../../game/timer';
 
 export function setupGameHandlers(socket: Socket, io: Server) {
-    // Запуск игры (нужно 2+ игроков)
     socket.on('game:start', ({ roomId }: { roomId: string }) => {
         const room = roomsStore.getRoom(roomId);
         if (!room) return socket.emit('error', { message: 'Комната не найдена' });
@@ -18,25 +18,30 @@ export function setupGameHandlers(socket: Socket, io: Server) {
             return socket.emit('error', { message: 'Нужно минимум 2 игрока' });
         }
 
-        // Преобразуем RoomPlayer[] в Player[] (добавляем пустой hand)
         const players = room.players.map(p => ({ ...p, hand: [] }));
         const state = createGame(players, room.config);
         gamesStore.setGame(roomId, state);
 
         broadcastState(io, roomId, state);
+        startTurnTimerForState(io, roomId, state);
         console.log(`🎮 Game started in room ${roomId}`);
     });
 
-    // Клиент просит актуальное состояние (при входе на страницу или реконнекте)
     socket.on('game:sync', ({ roomId }: { roomId: string }) => {
         const state = gamesStore.getGame(roomId);
         if (!state) {
             return socket.emit('game:error', { message: 'Игра ещё не начата' });
         }
         socket.emit('game:state', toClientState(state, socket.id));
+        // Если игра активна — шлём текущий дедлайн таймера
+        if (state.phase === 'playing') {
+            const timer = getTimer(roomId);
+            if (timer) {
+                socket.emit('game:timer', { deadline: timer.deadline });
+            }
+        }
     });
 
-    // Все игровые действия идут через один универсальный обработчик
     socket.on('game:attack', ({ roomId, card }) => {
         applyAction(socket, io, roomId, (s) => attackCard(s, socket.id, card));
     });
@@ -58,7 +63,6 @@ export function setupGameHandlers(socket: Socket, io: Server) {
     });
 }
 
-// Универсальная обёртка: применить действие и разослать результат
 function applyAction(
     socket: Socket,
     io: Server,
@@ -73,16 +77,66 @@ function applyAction(
     const result = action(state);
 
     if (!result.success) {
-        // Невалидный ход — сообщаем только этому игроку
         return socket.emit('game:error', { message: result.error });
     }
 
-    // Валидный ход — сохраняем и рассылаем всем
     gamesStore.setGame(roomId, result.state);
     broadcastState(io, roomId, result.state);
+
+    // 👇 После каждого действия — перезапускаем таймер
+    if (result.state.phase === 'playing') {
+        startTurnTimerForState(io, roomId, result.state);
+    } else {
+        clearTurnTimer(roomId);
+    }
 }
 
-// Каждому игроку — его персональная версия состояния
+// Определяем, кто должен ходить, и запускаем таймер
+function startTurnTimerForState(io: Server, roomId: string, state: GameState) {
+    // Определяем, кто "должен" сделать следующее действие —
+    // этот игрок станет дураком, если просрочит время
+    const loserId = determinePotentialLoser(state);
+
+    const onTimeout = () => {
+        const current = gamesStore.getGame(roomId);
+        if (!current || current.phase !== 'playing') return;
+
+        // 👇 ЗАКАНЧИВАЕМ ИГРУ: просрочивший — ДУРАК
+        const finishedState: GameState = {
+            ...current,
+            phase: 'finished',
+            loserId,
+            table: [],
+        };
+
+        gamesStore.setGame(roomId, finishedState);
+        broadcastState(io, roomId, finishedState);
+        clearTurnTimer(roomId);
+        console.log(`⏱ Timeout! ${loserId} стал дураком в комнате ${roomId}`);
+    };
+
+    startTurnTimer(roomId, io, onTimeout);
+}
+
+// Определяем, кто должен был сделать следующее действие
+function determinePotentialLoser(state: GameState): string | null {
+    const hasUnbeat = state.table.some(p => !p.defense);
+    const allDefended = state.table.length > 0 && state.table.every(p => p.defense);
+    const tableEmpty = state.table.length === 0;
+
+    if (hasUnbeat) {
+        // Защитник должен отбивать → защитник дурак
+        return state.defenderId;
+    } else if (allDefended) {
+        // Атакующий должен сказать "бито" или подкинуть → атакующий дурак
+        return state.attackerId;
+    } else if (tableEmpty) {
+        // Атакующий должен начать ход → атакующий дурак
+        return state.attackerId;
+    }
+    return state.attackerId;
+}
+
 function broadcastState(io: Server, roomId: string, state: GameState) {
     const room = roomsStore.getRoom(roomId);
     if (!room) return;

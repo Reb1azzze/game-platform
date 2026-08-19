@@ -46,7 +46,6 @@ type SortMode = 'default' | 'rank' | 'suit';
 
 const isRed = (suit: string) => suit === 'hearts' || suit === 'diamonds';
 
-// Правила боя карт (дублируем с бэкенда)
 function canBeat(attack: Card, defense: Card, trumpSuit: string | null): boolean {
     if (!trumpSuit) return false;
     if (defense.suit === trumpSuit && attack.suit !== trumpSuit) return true;
@@ -55,20 +54,23 @@ function canBeat(attack: Card, defense: Card, trumpSuit: string | null): boolean
 }
 
 // ==================== Компонент карты ====================
-function CardComponent({ card, onClick, faceDown, style, className = '' }: {
+function CardComponent({ card, onClick, faceDown, className = '' }: {
     card?: Card;
     onClick?: () => void;
     faceDown?: boolean;
-    style?: React.CSSProperties;
     className?: string;
 }) {
     if (faceDown) {
         return (
             <div
-                style={style}
-                className={`w-16 h-24 bg-gradient-to-br from-blue-700 to-blue-900 rounded-lg border-2 border-blue-500 flex items-center justify-center shadow-md ${className}`}
+                className={`
+                    w-12 h-[72px] sm:w-16 sm:h-24
+                    bg-gradient-to-br from-blue-700 to-blue-900 rounded-lg border-2 border-blue-500
+                    flex items-center justify-center shadow-md flex-shrink-0
+                    ${className}
+                `}
             >
-                <div className="text-3xl opacity-50">🂠</div>
+                <div className="text-xl sm:text-3xl opacity-50">🂠</div>
             </div>
         );
     }
@@ -77,19 +79,21 @@ function CardComponent({ card, onClick, faceDown, style, className = '' }: {
     return (
         <div
             onClick={onClick}
-            style={style}
             className={`
-        w-16 h-24 bg-white rounded-lg border-2 border-slate-300
-        flex flex-col justify-between p-2 shadow-md
-        transition-transform duration-200 hover:scale-105 hover:-translate-y-2
-        ${onClick ? 'cursor-pointer' : 'cursor-default'}
-        ${isRed(c.suit) ? 'text-red-600' : 'text-black'}
-        ${className}
-      `}
+                w-12 h-[72px] sm:w-16 sm:h-24
+                bg-white rounded-lg border-2 border-slate-300
+                flex flex-col justify-between p-1 sm:p-2 shadow-md
+                transition-transform duration-200 hover:scale-105 hover:-translate-y-2
+                active:scale-95
+                flex-shrink-0
+                ${onClick ? 'cursor-pointer' : 'cursor-default'}
+                ${isRed(c.suit) ? 'text-red-600' : 'text-black'}
+                ${className}
+            `}
         >
-            <div className="text-lg font-bold leading-none">{RANK_NAMES[c.rank]}</div>
-            <div className="text-2xl text-center leading-none">{SUIT_SYMBOLS[c.suit]}</div>
-            <div className="text-lg font-bold leading-none text-right rotate-180">
+            <div className="text-sm sm:text-lg font-bold leading-none">{RANK_NAMES[c.rank]}</div>
+            <div className="text-lg sm:text-2xl text-center leading-none">{SUIT_SYMBOLS[c.suit]}</div>
+            <div className="text-sm sm:text-lg font-bold leading-none text-right rotate-180">
                 {RANK_NAMES[c.rank]}
             </div>
         </div>
@@ -104,54 +108,52 @@ function DeckDisplay({ deckCount, trumpCard, trumpSuit }: {
 }) {
     const visibleCards = Math.min(deckCount, 5);
 
-    // Если козырь и колода есть — классическое отображение
     if (deckCount > 0 && trumpCard) {
         return (
-            <div className="relative w-32 h-32 flex items-center justify-center">
+            <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center">
                 {/* Козырь сбоку */}
                 <div
                     className={`absolute ${isRed(trumpCard.suit) ? 'text-red-600' : 'text-black'}`}
-                    style={{ transform: 'rotate(90deg)', left: '0px' }}
+                    style={{ transform: 'rotate(90deg) scale(0.85)', left: '0px' }}
                 >
                     <CardComponent card={trumpCard} />
                 </div>
 
                 {/* Стопка колоды */}
                 {visibleCards > 1 && (
-                    <div className="relative" style={{ marginLeft: '20px' }}>
+                    <div className="relative" style={{ marginLeft: '18px' }}>
                         {Array.from({ length: visibleCards - 1 }).map((_, i) => (
                             <div
                                 key={i}
                                 className="absolute bg-gradient-to-br from-blue-700 to-blue-900 rounded-lg border-2 border-blue-500 shadow-sm"
                                 style={{
-                                    width: '64px',
-                                    height: '96px',
+                                    width: '48px',
+                                    height: '72px',
                                     top: `${-i}px`,
                                     left: `${i}px`,
                                 }}
                             />
                         ))}
-                        <div className="relative" style={{ width: '64px', height: '96px' }}>
+                        <div className="relative" style={{ width: '48px', height: '72px' }}>
                             <CardComponent faceDown />
                         </div>
                     </div>
                 )}
 
-                <div className="absolute -bottom-6 text-center w-full text-slate-400 text-sm font-bold">
+                <div className="absolute -bottom-5 text-center w-full text-slate-400 text-xs sm:text-sm font-bold">
                     {deckCount} карт
                 </div>
             </div>
         );
     }
 
-    // Колода пуста — показываем только козырную масть
     return (
-        <div className="w-32 flex flex-col items-center justify-center">
-            <div className="text-slate-500 text-sm mb-2">Колода пуста</div>
+        <div className="w-28 sm:w-32 flex flex-col items-center justify-center">
+            <div className="text-slate-500 text-xs sm:text-sm mb-2">Колода пуста</div>
             {trumpSuit && (
                 <>
                     <div className="text-slate-400 text-xs">Козырь:</div>
-                    <div className={`text-5xl ${isRed(trumpSuit) ? 'text-red-500' : 'text-white'}`}>
+                    <div className={`text-4xl sm:text-5xl ${isRed(trumpSuit) ? 'text-red-500' : 'text-white'}`}>
                         {SUIT_SYMBOLS[trumpSuit]}
                     </div>
                 </>
@@ -162,7 +164,7 @@ function DeckDisplay({ deckCount, trumpCard, trumpSuit }: {
 
 // ==================== Экран победы ====================
 function VictoryScreen({ loser, myId, onExit }: {
-    loser: Player | undefined | null;  // 👈 может быть null (ничья)
+    loser: Player | undefined | null;
     myId: string;
     onExit: () => void;
 }) {
@@ -170,16 +172,16 @@ function VictoryScreen({ loser, myId, onExit }: {
     const iWon = !isDraw && loser.id !== myId;
 
     return (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
-            <div className="bg-slate-800 rounded-lg p-8 max-w-md text-center animate-fade-in">
-                <div className="text-6xl mb-4">
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+            <div className="bg-slate-800 rounded-lg p-6 sm:p-8 max-w-md w-full text-center animate-fade-in">
+                <div className="text-5xl sm:text-6xl mb-4">
                     {isDraw ? '🤝' : iWon ? '🏆' : '😢'}
                 </div>
-                <h2 className="text-3xl font-bold mb-4">
+                <h2 className="text-2xl sm:text-3xl font-bold mb-4">
                     {isDraw ? 'Ничья!' : iWon ? 'Победа!' : 'Поражение'}
                 </h2>
                 {loser && (
-                    <p className="text-xl text-slate-300 mb-6">
+                    <p className="text-lg sm:text-xl text-slate-300 mb-6">
                         {iWon ? (
                             <>Дурак: <span className="text-red-400 font-bold">{loser.name}</span></>
                         ) : (
@@ -188,13 +190,13 @@ function VictoryScreen({ loser, myId, onExit }: {
                     </p>
                 )}
                 {isDraw && (
-                    <p className="text-xl text-slate-300 mb-6">
+                    <p className="text-lg sm:text-xl text-slate-300 mb-6">
                         Все игроки закончили игру одновременно!
                     </p>
                 )}
                 <button
                     onClick={onExit}
-                    className="px-6 py-3 bg-blue-600 hover:bg-blue-700 rounded font-semibold"
+                    className="px-6 py-3 bg-blue-600 hover:bg-blue-700 rounded font-semibold w-full sm:w-auto"
                 >
                     На главную
                 </button>
@@ -211,31 +213,31 @@ function ActionChoiceModal({ card, onDefend, onTransfer, onClose }: {
     onClose: () => void;
 }) {
     return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-40" onClick={onClose}>
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-40 p-4" onClick={onClose}>
             <div
-                className="bg-slate-800 rounded-lg p-6 max-w-sm animate-fade-in"
+                className="bg-slate-800 rounded-lg p-4 sm:p-6 max-w-sm w-full animate-fade-in"
                 onClick={(e) => e.stopPropagation()}
             >
-                <h3 className="text-xl font-bold mb-4 text-center">Выберите действие</h3>
+                <h3 className="text-lg sm:text-xl font-bold mb-4 text-center">Выберите действие</h3>
                 <div className="flex justify-center mb-4">
                     <CardComponent card={card} />
                 </div>
                 <div className="flex flex-col gap-3">
                     <button
                         onClick={onDefend}
-                        className="px-5 py-3 bg-blue-600 hover:bg-blue-700 rounded font-semibold"
+                        className="px-5 py-3 bg-blue-600 hover:bg-blue-700 rounded font-semibold w-full"
                     >
                         🛡️ Защитить
                     </button>
                     <button
                         onClick={onTransfer}
-                        className="px-5 py-3 bg-purple-600 hover:bg-purple-700 rounded font-semibold"
+                        className="px-5 py-3 bg-purple-600 hover:bg-purple-700 rounded font-semibold w-full"
                     >
                         🔀 Перевести
                     </button>
                     <button
                         onClick={onClose}
-                        className="px-5 py-2 bg-slate-700 hover:bg-slate-600 rounded"
+                        className="px-5 py-2 bg-slate-700 hover:bg-slate-600 rounded w-full"
                     >
                         Отмена
                     </button>
@@ -257,6 +259,8 @@ function GamePage() {
     const [selectedTableIndex, setSelectedTableIndex] = useState<number | null>(null);
     const [sortMode, setSortMode] = useState<SortMode>('default');
     const [choiceCard, setChoiceCard] = useState<Card | null>(null);
+    const [turnDeadline, setTurnDeadline] = useState<number | null>(null);
+    const [timeLeft, setTimeLeft] = useState(60);
 
     useEffect(() => {
         const onState = (state: GameState) => {
@@ -281,6 +285,33 @@ function GamePage() {
         };
     }, [roomId]);
 
+    useEffect(() => {
+        const onTimer = ({ deadline }: { deadline: number }) => {
+            setTurnDeadline(deadline);
+        };
+
+        socket.on('game:timer', onTimer);
+
+        return () => {
+            socket.off('game:timer', onTimer);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!turnDeadline) {
+            setTimeLeft(60);
+            return;
+        }
+
+        const interval = setInterval(() => {
+            const remaining = Math.max(0, Math.floor((turnDeadline - Date.now()) / 1000));
+            setTimeLeft(remaining);
+            if (remaining <= 0) clearInterval(interval);
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [turnDeadline]);
+
     const sortedCards = useMemo(() => {
         if (!gameState) return [];
         const myPlayer = gameState.players.find(p => p.id === gameState.myId);
@@ -302,7 +333,7 @@ function GamePage() {
     if (!gameState) {
         return (
             <div className="flex items-center justify-center min-h-screen">
-                <div className="text-2xl">Загрузка игры...</div>
+                <div className="text-xl sm:text-2xl">Загрузка игры...</div>
             </div>
         );
     }
@@ -312,9 +343,6 @@ function GamePage() {
     const isMyTurn = gameState.attackerId === gameState.myId;
     const amIDefending = gameState.defenderId === gameState.myId;
 
-    // ====== ЛОГИКА ДЕЙСТВИЙ С КАРТОЙ ======
-
-    // Может ли эта карта перевести?
     const canTransferWith = (card: Card): boolean => {
         if (gameState.config.mode !== 'transfer') return false;
         if (!amIDefending) return false;
@@ -324,7 +352,6 @@ function GamePage() {
         const lastAttack = gameState.table[gameState.table.length - 1].attack;
         if (card.rank !== lastAttack.rank) return false;
 
-        // 👇 ИСПРАВЛЕНО: ищем следующего АКТИВНОГО защитника (с картами)
         const myIndex = gameState.players.findIndex(p => p.id === gameState.myId);
         const count = gameState.players.length;
 
@@ -332,7 +359,6 @@ function GamePage() {
         for (let i = 1; i < count; i++) {
             const idx = (myIndex + i) % count;
             const p = gameState.players[idx];
-            // Активный: у него есть карты (используем cardCount — это серверное число, работает для чужих игроков)
             if (p.cardCount > 0) {
                 nextDefender = p;
                 break;
@@ -342,13 +368,11 @@ function GamePage() {
         if (!nextDefender) return false;
 
         const cardsToDefend = gameState.table.length + 1;
-        const cardsAvailable = nextDefender.cardCount; // cardCount — реальное количество, серверное
+        const cardsAvailable = nextDefender.cardCount;
 
         return cardsAvailable >= cardsToDefend;
-
     };
 
-    // Может ли эта карта побить неотбитую карту на столе?
     const canDefendWith = (card: Card): boolean => {
         if (!amIDefending) return false;
         if (gameState.table.length === 0) return false;
@@ -364,13 +388,11 @@ function GamePage() {
         return canBeat(pair.attack, card, gameState.trumpSuit);
     };
 
-    // Может ли игрок подкидывать? (только атакующий или правый сосед защитника)
     const canThrowIn = (): boolean => {
         if (!gameState || gameState.table.length === 0) return false;
         if (amIDefending) return false;
         if (isMyTurn) return true;
 
-        // Правый активный сосед защитника
         const defenderIndex = gameState.players.findIndex(p => p.id === gameState.defenderId);
         const count = gameState.players.length;
         for (let i = 1; i < count; i++) {
@@ -385,19 +407,16 @@ function GamePage() {
     };
 
     const handleCardClick = (card: Card) => {
-        // Первая атака — только атакующий
         if (isMyTurn && gameState.table.length === 0) {
             socket.emit('game:attack', { roomId, card });
             return;
         }
 
-        // Подброс — атакующий или правый сосед защитника
         if (!amIDefending && gameState.table.length > 0 && canThrowIn()) {
             socket.emit('game:attack', { roomId, card });
             return;
         }
 
-        // Я защитник
         if (amIDefending) {
             const canTransfer = canTransferWith(card);
             const canDefend = canDefendWith(card);
@@ -440,53 +459,95 @@ function GamePage() {
     };
 
     return (
-        <div className="min-h-screen p-4">
+        <div className="min-h-screen p-2 sm:p-4">
             <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: scale(0.9); }
-          to { opacity: 1; transform: scale(1); }
-        }
-        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-slide-up { animation: slideUp 0.3s ease-out; }
-      `}</style>
+                @keyframes fadeIn {
+                    from { opacity: 0; transform: scale(0.9); }
+                    to { opacity: 1; transform: scale(1); }
+                }
+                .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+                @keyframes slideUp {
+                    from { opacity: 0; transform: translateY(20px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .animate-slide-up { animation: slideUp 0.3s ease-out; }
+                /* Кастомный скроллбар для горизонтального скролла */
+                .scrollbar-thin::-webkit-scrollbar {
+                    height: 6px;
+                }
+                .scrollbar-thin::-webkit-scrollbar-track {
+                    background: rgba(15, 23, 42, 0.5);
+                    border-radius: 3px;
+                }
+                .scrollbar-thin::-webkit-scrollbar-thumb {
+                    background: rgba(100, 116, 139, 0.5);
+                    border-radius: 3px;
+                }
+            `}</style>
 
             <div className="max-w-6xl mx-auto">
+                {/* Таймер хода */}
+                {turnDeadline && gameState.phase === 'playing' && (
+                    <div className="flex justify-center mb-2 sm:mb-4">
+                        <div className={`
+                            px-4 sm:px-6 py-2 sm:py-3 rounded-lg font-bold text-lg sm:text-2xl
+                            flex items-center gap-2 transition-colors
+                            ${timeLeft <= 10 ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-700 text-white'}
+                        `}>
+                            ⏱ {timeLeft} сек
+                        </div>
+                    </div>
+                )}
+
                 {/* Оппоненты */}
-                <div className="flex justify-center gap-4 mb-8">
+                <div className="flex justify-center gap-2 sm:gap-4 mb-4 sm:mb-8 flex-wrap">
                     {opponents.map(opp => (
                         <div
                             key={opp.id}
-                            className={`bg-slate-800 p-4 rounded-lg text-center transition-all ${
-                                gameState.attackerId === opp.id ? 'ring-2 ring-yellow-400' : ''
-                            }`}
+                            className={`
+                                bg-slate-800 p-2 sm:p-4 rounded-lg text-center transition-all
+                                min-w-[90px] sm:min-w-[120px]
+                                ${gameState.attackerId === opp.id ? 'ring-2 ring-yellow-400' : ''}
+                            `}
                         >
-                            <div className="font-bold mb-2">{opp.name}</div>
-                            <div className="flex gap-1 justify-center mb-2 min-h-[36px]">
+                            <div className="font-bold mb-1 sm:mb-2 text-xs sm:text-base truncate max-w-[100px] sm:max-w-[150px]">
+                                {opp.name}
+                            </div>
+                            <div className="flex gap-0.5 sm:gap-1 justify-center mb-1 sm:mb-2 min-h-[24px] sm:min-h-[36px] flex-wrap">
                                 {Array.from({ length: Math.min(opp.cardCount, 8) }).map((_, i) => (
-                                    <div key={i} className="w-6 h-9 bg-gradient-to-br from-blue-700 to-blue-900 rounded border border-blue-500" />
+                                    <div
+                                        key={i}
+                                        className="w-4 h-6 sm:w-6 sm:h-9 bg-gradient-to-br from-blue-700 to-blue-900 rounded border border-blue-500"
+                                    />
                                 ))}
                             </div>
-                            <div className="text-slate-400 text-sm">{opp.cardCount} карт</div>
+                            <div className="text-slate-400 text-xs sm:text-sm">{opp.cardCount} карт</div>
                             {gameState.attackerId === opp.id && (
-                                <div className="text-yellow-400 text-sm mt-1">⚔️ Атакует</div>
+                                <div className="text-yellow-400 text-xs sm:text-sm mt-1">⚔️ Атакует</div>
                             )}
                             {gameState.defenderId === opp.id && (
-                                <div className="text-blue-400 text-sm mt-1">🛡️ Защищается</div>
+                                <div className="text-blue-400 text-xs sm:text-sm mt-1">🛡️ Защищается</div>
                             )}
                         </div>
                     ))}
                 </div>
 
                 {/* Стол + колода */}
-                <div className="flex items-center justify-center gap-8 mb-8">
-                    <div className="bg-green-900 rounded-lg p-8 flex-1 min-h-[240px]">
-                        <div className="flex justify-center gap-6 flex-wrap min-h-[160px] items-center">
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 mb-4 sm:mb-8">
+                    {/* Колода — сверху на мобилке, слева на компе */}
+                    <div className="flex-shrink-0 order-1 sm:order-2">
+                        <DeckDisplay
+                            deckCount={gameState.deckCount}
+                            trumpCard={gameState.trumpCard}
+                            trumpSuit={gameState.trumpSuit}
+                        />
+                    </div>
+
+                    {/* Стол */}
+                    <div className="bg-green-900 rounded-lg p-4 sm:p-8 flex-1 w-full sm:w-auto min-h-[180px] sm:min-h-[240px] order-2 sm:order-1">
+                        <div className="flex justify-center gap-3 sm:gap-6 flex-wrap min-h-[120px] sm:min-h-[160px] items-center">
                             {gameState.table.length === 0 ? (
-                                <div className="text-slate-400 text-center py-8">
+                                <div className="text-slate-400 text-center py-4 sm:py-8 text-sm sm:text-base">
                                     {isMyTurn ? 'Ваш ход — выберите карту' : 'Ожидание хода...'}
                                 </div>
                             ) : (
@@ -494,13 +555,15 @@ function GamePage() {
                                     <div
                                         key={idx}
                                         onClick={() => handleTableClick(idx)}
-                                        className={`relative p-2 rounded transition-all animate-slide-up ${
-                                            selectedTableIndex === idx ? 'bg-yellow-500/30 ring-2 ring-yellow-400' : ''
-                                        } ${amIDefending && !pair.defense ? 'cursor-pointer hover:bg-green-800' : ''}`}
+                                        className={`
+                                            relative p-1 sm:p-2 rounded transition-all animate-slide-up
+                                            ${selectedTableIndex === idx ? 'bg-yellow-500/30 ring-2 ring-yellow-400' : ''}
+                                            ${amIDefending && !pair.defense ? 'cursor-pointer hover:bg-green-800' : ''}
+                                        `}
                                     >
                                         <CardComponent card={pair.attack} />
                                         {pair.defense && (
-                                            <div className="absolute top-6 left-6 animate-fade-in">
+                                            <div className="absolute top-4 sm:top-6 left-4 sm:left-6 animate-fade-in">
                                                 <CardComponent card={pair.defense} />
                                             </div>
                                         )}
@@ -509,22 +572,14 @@ function GamePage() {
                             )}
                         </div>
                     </div>
-
-                    <div className="flex-shrink-0">
-                        <DeckDisplay
-                            deckCount={gameState.deckCount}
-                            trumpCard={gameState.trumpCard}
-                            trumpSuit={gameState.trumpSuit}
-                        />
-                    </div>
                 </div>
 
                 {/* Кнопки действий */}
-                <div className="flex justify-center gap-3 mb-4">
+                <div className="flex justify-center gap-2 sm:gap-3 mb-3 sm:mb-4 flex-wrap px-2">
                     {amIDefending && gameState.table.length > 0 && (
                         <button
                             onClick={() => socket.emit('game:take', { roomId })}
-                            className="px-5 py-2 bg-red-600 hover:bg-red-700 rounded font-semibold transition-colors"
+                            className="px-4 sm:px-5 py-2 bg-red-600 hover:bg-red-700 rounded font-semibold transition-colors text-sm sm:text-base"
                         >
                             🃏 Взять
                         </button>
@@ -532,7 +587,7 @@ function GamePage() {
                     {isMyTurn && gameState.table.length > 0 && gameState.table.every(p => p.defense) && (
                         <button
                             onClick={() => socket.emit('game:finish', { roomId })}
-                            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 rounded font-semibold transition-colors"
+                            className="px-4 sm:px-5 py-2 bg-blue-600 hover:bg-blue-700 rounded font-semibold transition-colors text-sm sm:text-base"
                         >
                             ✅ Бито
                         </button>
@@ -540,46 +595,57 @@ function GamePage() {
                 </div>
 
                 {/* Моя рука */}
-                <div className="bg-slate-800 rounded-lg p-4">
-                    <div className="flex justify-between items-center mb-3 px-4">
-                        <div className="text-slate-400">
-                            {playerName} ({myPlayer?.cards.length || 0} карт)
-                            {isMyTurn && <span className="text-yellow-400 ml-2 font-bold">— Ваш ход!</span>}
-                            {amIDefending && <span className="text-blue-400 ml-2 font-bold">— Вы защищаетесь</span>}
+                <div className="bg-slate-800 rounded-lg p-2 sm:p-4">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-2 sm:mb-3 gap-2 px-2 sm:px-4">
+                        <div className="text-slate-400 text-xs sm:text-base">
+                            <span className="font-bold">{playerName}</span>
+                            <span className="ml-1">({myPlayer?.cards.length || 0} карт)</span>
+                            {isMyTurn && <span className="text-yellow-400 ml-1 sm:ml-2 font-bold">— Ваш ход!</span>}
+                            {amIDefending && <span className="text-blue-400 ml-1 sm:ml-2 font-bold">— Вы защищаетесь</span>}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-1 sm:gap-2 w-full sm:w-auto">
                             <button
                                 onClick={() => setSortMode(sortMode === 'rank' ? 'default' : 'rank')}
-                                className={`px-3 py-1 rounded text-sm transition-colors ${
-                                    sortMode === 'rank' ? 'bg-yellow-600' : 'bg-slate-700 hover:bg-slate-600'
-                                }`}
+                                className={`
+                                    flex-1 sm:flex-none px-2 sm:px-3 py-1 rounded text-xs sm:text-sm transition-colors
+                                    ${sortMode === 'rank' ? 'bg-yellow-600' : 'bg-slate-700 hover:bg-slate-600'}
+                                `}
                             >
-                                Сорт. по номиналу
+                                По номиналу
                             </button>
                             <button
                                 onClick={() => setSortMode(sortMode === 'suit' ? 'default' : 'suit')}
-                                className={`px-3 py-1 rounded text-sm transition-colors ${
-                                    sortMode === 'suit' ? 'bg-yellow-600' : 'bg-slate-700 hover:bg-slate-600'
-                                }`}
+                                className={`
+                                    flex-1 sm:flex-none px-2 sm:px-3 py-1 rounded text-xs sm:text-sm transition-colors
+                                    ${sortMode === 'suit' ? 'bg-yellow-600' : 'bg-slate-700 hover:bg-slate-600'}
+                                `}
                             >
-                                Сорт. по масти
+                                По масти
                             </button>
                         </div>
                     </div>
-                    <div className="flex justify-center gap-2 flex-wrap min-h-[96px]">
-                        {sortedCards.map((card, idx) => (
-                            <CardComponent
-                                key={`${card.suit}-${card.rank}-${idx}`}
-                                card={card}
-                                onClick={() => handleCardClick(card)}
-                            />
-                        ))}
+
+                    {/* Горизонтальный скролл для руки */}
+                    <div className="flex gap-1.5 sm:gap-2 overflow-x-auto scrollbar-thin pb-2 px-2 min-h-[80px] sm:min-h-[96px] items-center">
+                        {sortedCards.length === 0 ? (
+                            <div className="text-slate-500 text-center w-full py-4 text-sm">
+                                Нет карт
+                            </div>
+                        ) : (
+                            sortedCards.map((card, idx) => (
+                                <CardComponent
+                                    key={`${card.suit}-${card.rank}-${idx}`}
+                                    card={card}
+                                    onClick={() => handleCardClick(card)}
+                                />
+                            ))
+                        )}
                     </div>
                 </div>
 
                 {/* Ошибка */}
                 {error && (
-                    <div className="fixed bottom-4 right-4 bg-red-600 px-4 py-2 rounded shadow-lg animate-slide-up">
+                    <div className="fixed bottom-4 left-2 right-2 sm:left-auto sm:right-4 sm:w-auto bg-red-600 px-4 py-2 rounded shadow-lg animate-slide-up text-sm sm:text-base">
                         ⛔ {error}
                     </div>
                 )}
