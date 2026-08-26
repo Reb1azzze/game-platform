@@ -4,6 +4,7 @@ import { createServer } from 'http';
 import { roomsRouter } from './routes/rooms';
 import { createSocketServer } from './core/socket';
 import authRoutes from './routes/auth';
+import statsRoutes from './routes/stats';
 
 export const app = express();
 export const httpServer = createServer(app);
@@ -22,5 +23,6 @@ app.get('/health', (req: Request, res: Response) => {
 app.use('/api/rooms', roomsRouter);
 
 app.use('/api/auth', authRoutes);
+app.use('/api/stats', statsRoutes);
 
 export const io = createSocketServer(httpServer);

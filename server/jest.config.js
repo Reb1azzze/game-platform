@@ -4,4 +4,5 @@ module.exports = {
     roots: ['<rootDir>/tests'],
     setupFiles: ['./jest.setup.ts'],
     testMatch: ['**/*.test.ts'],
+    maxWorkers: 1,
 };

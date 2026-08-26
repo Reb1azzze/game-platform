@@ -9,6 +9,8 @@ import {
 import { GameState } from '../../../games/durak/logic/types';
 import { toClientState } from '../serialize';
 import { startTurnTimer, clearTurnTimer, getTimer } from '../../game/timer';
+import { recordGameEnd } from '../../../services/gameService';
+import { GameType } from '@prisma/client';
 
 export function setupGameHandlers(socket: Socket, io: Server) {
     socket.on('game:start', ({ roomId }: { roomId: string }) => {
@@ -83,11 +85,12 @@ function applyAction(
     gamesStore.setGame(roomId, result.state);
     broadcastState(io, roomId, result.state);
 
-    // 👇 После каждого действия — перезапускаем таймер
     if (result.state.phase === 'playing') {
         startTurnTimerForState(io, roomId, result.state);
     } else {
         clearTurnTimer(roomId);
+        // 👇 Партия закончилась — пишем в БД
+        recordFinishedGame(roomId, result.state);
     }
 }
 
@@ -112,6 +115,7 @@ function startTurnTimerForState(io: Server, roomId: string, state: GameState) {
         gamesStore.setGame(roomId, finishedState);
         broadcastState(io, roomId, finishedState);
         clearTurnTimer(roomId);
+        recordFinishedGame(roomId, finishedState);
         console.log(`⏱ Timeout! ${loserId} стал дураком в комнате ${roomId}`);
     };
 
@@ -143,5 +147,36 @@ function broadcastState(io: Server, roomId: string, state: GameState) {
 
     for (const player of room.players) {
         io.to(player.id).emit('game:state', toClientState(state, player.id));
+    }
+}
+
+async function recordFinishedGame(roomId: string, state: GameState) {
+    const room = roomsStore.getRoom(roomId);
+    if (!room) return;
+
+    // userId всех участников
+    const participantIds = room.players
+        .map((p) => p.userId)
+        .filter((id): id is string => !!id);
+
+    // Записываем только если ВСЕ игроки авторизованы
+    if (participantIds.length !== room.players.length) {
+        console.log(`⚠️ Game in room ${roomId} not recorded: guests present`);
+        return;
+    }
+
+    // loserId в состоянии игры — это socket.id, переводим в userId
+    const loserPlayer = room.players.find((p) => p.id === state.loserId);
+
+    try {
+        await recordGameEnd({
+            gameType: GameType.DURAK,
+            mode: state.config.mode,
+            participantIds,
+            loserId: loserPlayer?.userId ?? null,
+        });
+        console.log(`💾 Game in room ${roomId} recorded to DB`);
+    } catch (err) {
+        console.error(`❌ Failed to record game in room ${roomId}:`, err);
     }
 }

@@ -1,23 +1,34 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-//import { socket } from '../api/socket';
+import { clearAuth } from '../api/auth';
+import type { AuthUser } from '../api/auth';
 
 function HomePage() {
     const navigate = useNavigate();
-    const [playerName, setPlayerName] = useState('');
-    const [mode, setMode] = useState<'classic' | 'transfer' | 'passing'>('classic');
+    const [user, setUser] = useState<AuthUser | null>(null);
+    const [mode, setMode] = useState<'classic' | 'transfer'>('classic');
     const [roomIdToJoin, setRoomIdToJoin] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
+    // Проверяем токен при загрузке
+    useEffect(() => {
+        api.get('/auth/me')
+            .then(({ data }) => setUser(data))
+            .catch(() => {
+                clearAuth();
+                navigate('/auth');
+            });
+    }, [navigate]);
+
     const createRoom = async () => {
-        if (!playerName.trim()) return setError('Введите имя');
         setLoading(true);
+        setError('');
         try {
             const { data: room } = await api.post('/rooms', { name: 'Комната', mode });
-            navigate(`/lobby/${room.id}?name=${encodeURIComponent(playerName)}`);
-        } catch (e) {
+            navigate(`/lobby/${room.id}?name=${encodeURIComponent(user!.nickname)}`);
+        } catch {
             setError('Не удалось создать комнату');
         } finally {
             setLoading(false);
@@ -25,32 +36,58 @@ function HomePage() {
     };
 
     const joinRoom = () => {
-        if (!playerName.trim()) return setError('Введите имя');
-        if (!roomIdToJoin.trim()) return setError('Введите ID комнаты');
-        navigate(`/lobby/${roomIdToJoin}?name=${encodeURIComponent(playerName)}`);
+        if (!roomIdToJoin.trim()) {
+            setError('Введите ID комнаты');
+            return;
+        }
+        navigate(`/lobby/${roomIdToJoin.trim()}?name=${encodeURIComponent(user!.nickname)}`);
     };
 
+    const logout = () => {
+        clearAuth();
+        navigate('/auth');
+    };
+
+    if (!user) {
+        return (
+            <div className="flex items-center justify-center min-h-screen text-2xl">
+                Загрузка...
+            </div>
+        );
+    }
+
     return (
-        <div className="max-w-md mx-auto pt-20 px-4">
+        <div className="max-w-md mx-auto pt-16 px-4">
+            {/* Шапка с профилем */}
+            <div className="flex justify-between items-center mb-8">
+                <div>
+                    <div className="text-2xl font-bold">{user.nickname}</div>
+                    <div className="text-sm text-slate-400">Уровень {user.level}</div>
+                </div>
+                <div className="flex gap-2">
+                    <button
+                        onClick={() => navigate('/profile')}
+                        className="px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm"
+                    >
+                        👤 Профиль
+                    </button>
+                    <button
+                        onClick={logout}
+                        className="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded text-sm"
+                    >
+                        Выйти
+                    </button>
+                </div>
+            </div>
+
             <h1 className="text-4xl font-bold text-center mb-8">🃏 Дурак</h1>
 
             <div className="space-y-4 bg-slate-800 p-6 rounded-lg">
                 <div>
-                    <label className="block mb-2 text-sm">Ваше имя</label>
-                    <input
-                        type="text"
-                        value={playerName}
-                        onChange={(e) => setPlayerName(e.target.value)}
-                        className="w-full px-3 py-2 bg-slate-700 rounded text-white"
-                        placeholder="Иван"
-                    />
-                </div>
-
-                <div>
                     <label className="block mb-2 text-sm">Режим игры</label>
                     <select
                         value={mode}
-                        onChange={(e) => setMode(e.target.value as any)}
+                        onChange={(e) => setMode(e.target.value as 'classic' | 'transfer')}
                         className="w-full px-3 py-2 bg-slate-700 rounded text-white"
                     >
                         <option value="classic">Классический</option>

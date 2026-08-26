@@ -10,22 +10,26 @@ export function setupRoomHandlers(socket: Socket, io: Server) {
     socket.on('room:join', (payload: JoinRoomPayload) => {
         const { roomId, playerName } = payload;
 
+        // Требуем авторизацию
+        const userId = socket.data.userId as string | undefined;
+        if (!userId) {
+            return socket.emit('error', { message: 'Требуется авторизация' });
+        }
+
         try {
-            // Проверяем: может этот socket уже в комнате (повторный join при StrictMode)
             const alreadyJoined = store.hasPlayer(roomId, socket.id);
 
             if (alreadyJoined) {
                 const room = store.getRoom(roomId);
                 socket.join(roomId);
                 socket.emit('room:joined', { room });
-                console.log(`♻️  ${playerName} re-joined room ${roomId} (already in players)`);
                 return;
             }
 
-            // Новый игрок — добавляем и broadcast всем
             const room = store.joinRoom(roomId, {
                 id: socket.id,
                 name: playerName,
+                userId, //  сохраняем
             });
 
             socket.join(roomId);
