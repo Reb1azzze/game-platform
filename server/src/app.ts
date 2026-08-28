@@ -9,7 +9,11 @@ import statsRoutes from './routes/stats';
 export const app = express();
 export const httpServer = createServer(app);
 
-app.use(cors());
+app.use(cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    credentials: true,
+}));
 app.use(express.json());
 
 app.get('/', (req: Request, res: Response) => {

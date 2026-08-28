@@ -1,8 +1,10 @@
 import axios from 'axios';
 import { getToken, clearAuth } from './auth'
 
+const apiBaseUrl = `${window.location.protocol}//${window.location.hostname}:3000/api`;
+
 export const api = axios.create({
-    baseURL: 'http://localhost:3000/api',
+    baseURL: apiBaseUrl,
 });
 
 api.interceptors.request.use((config) => {

@@ -1,7 +1,8 @@
 import { io } from 'socket.io-client';
 import { getToken } from './auth';
 
-export const socket = io(import.meta.env.VITE_API_URL || 'http://localhost:3000');
+const socketUrl = `${window.location.protocol}//${window.location.hostname}:3000`;
+export const socket = io(socketUrl);
 
 export function sendAuthToken() {
     const token = getToken();
