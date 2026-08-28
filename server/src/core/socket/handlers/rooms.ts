@@ -1,4 +1,5 @@
 import { Socket, Server } from 'socket.io';
+import { cancelRoomCleanup, scheduleRoomCleanup } from '../../game/roomCleanup';
 import * as store from '../../../store/rooms';
 
 interface JoinRoomPayload {
@@ -12,6 +13,7 @@ export function setupRoomHandlers(socket: Socket, io: Server) {
 
         // Требуем авторизацию
         const userId = socket.data.userId as string | undefined;
+        cancelRoomCleanup(roomId);
         if (!userId) {
             return socket.emit('error', { message: 'Требуется авторизация' });
         }
@@ -47,6 +49,21 @@ export function setupRoomHandlers(socket: Socket, io: Server) {
     });
 
     socket.on('disconnect', () => {
-        // TODO: удалить игрока из комнаты и сообщить остальным
+        for (const room of store.getAllRooms()) {
+            if (!store.hasPlayer(room.id, socket.id)) continue;
+
+            const updated = store.removePlayer(room.id, socket.id);
+
+            // Сообщаем оставшимся в лобби
+            io.to(room.id).emit('room:player-left', {
+                playerId: socket.id,
+                room: updated,
+            });
+
+            // Комната опустела — запланировать удаление
+            if (updated && updated.players.length === 0) {
+                scheduleRoomCleanup(room.id);
+            }
+        }
     });
 }

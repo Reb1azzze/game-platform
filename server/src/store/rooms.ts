@@ -43,3 +43,22 @@ export function joinRoom(id: string, player: RoomPlayer): Room {
     room.players.push(player);
     return room;
 }
+
+// Все комнаты (для списка открытых комнат)
+export function getAllRooms(): Room[] {
+    return Array.from(rooms.values());
+}
+
+// Удалить игрока из комнаты (возвращает обновлённую комнату)
+export function removePlayer(roomId: string, playerId: string): Room | undefined {
+    const room = rooms.get(roomId);
+    if (!room) return undefined;
+
+    room.players = room.players.filter(p => p.id !== playerId);
+    return room;
+}
+
+// Полностью удалить комнату
+export function deleteRoom(roomId: string) {
+    rooms.delete(roomId);
+}

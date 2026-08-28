@@ -60,3 +60,32 @@ export async function getGameHistory(userId: string, gameType: GameType, limit =
         })),
     }));
 }
+
+// ============================================
+// ЛИДЕРБОРД ПО ИГРЕ
+// ============================================
+export async function getLeaderboard(gameType: GameType, limit = 10) {
+    const stats = await prisma.userGameStats.findMany({
+        where: {
+            gameType,
+            gamesPlayed: { gt: 0 }, // только игравшие
+        },
+        include: {
+            user: {
+                select: { id: true, nickname: true, level: true },
+            },
+        },
+        orderBy: { rating: 'desc' }, // 👈 сортировка по рейтингу
+        take: limit,
+    });
+
+    return stats.map((s, index) => ({
+        rank: index + 1,
+        nickname: s.user.nickname,
+        level: s.user.level,
+        rating: s.rating,
+        gamesPlayed: s.gamesPlayed,
+        wins: s.wins,
+        losses: s.losses,
+    }));
+}

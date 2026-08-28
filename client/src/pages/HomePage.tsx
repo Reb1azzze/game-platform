@@ -4,6 +4,21 @@ import { api } from '../api/client';
 import { clearAuth } from '../api/auth';
 import type { AuthUser } from '../api/auth';
 
+interface RoomInfo {
+    id: string;
+    playerCount: number;
+    maxPlayers: number;
+    mode: string;
+    hostName: string;
+    hasGame: boolean;
+}
+
+const MODE_NAMES: Record<string, string> = {
+    classic: 'Классический',
+    transfer: 'Переводной',
+};
+
+
 function HomePage() {
     const navigate = useNavigate();
     const [user, setUser] = useState<AuthUser | null>(null);
@@ -11,7 +26,7 @@ function HomePage() {
     const [roomIdToJoin, setRoomIdToJoin] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-
+    const [openRooms, setOpenRooms] = useState<RoomInfo[]>([]);
     // Проверяем токен при загрузке
     useEffect(() => {
         api.get('/auth/me')
@@ -21,6 +36,18 @@ function HomePage() {
                 navigate('/auth');
             });
     }, [navigate]);
+
+    useEffect(() => {
+        const loadRooms = () => {
+            api.get('/rooms')
+                .then(({ data }) => setOpenRooms(data))
+                .catch(() => {});
+        };
+
+        loadRooms();
+        const interval = setInterval(loadRooms, 5000);
+        return () => clearInterval(interval);
+    }, []);
 
     const createRoom = async () => {
         setLoading(true);
@@ -77,6 +104,12 @@ function HomePage() {
                     >
                         Выйти
                     </button>
+                    <button
+                        onClick={() => navigate('/leaderboard')}
+                        className="px-3 py-1 bg-yellow-600 hover:bg-yellow-700 rounded text-sm"
+                    >
+                        🏆 Топ
+                    </button>
                 </div>
             </div>
 
@@ -124,6 +157,46 @@ function HomePage() {
                 </button>
 
                 {error && <div className="text-red-400 text-center">{error}</div>}
+            </div>
+            {/* Открытые комнаты */}
+            <div className="mt-6 bg-slate-800 p-6 rounded-lg">
+                <h2 className="text-lg font-bold mb-4">🚪 Открытые комнаты</h2>
+
+                {openRooms.length === 0 ? (
+                    <div className="text-slate-400 text-center py-4 text-sm">
+                        Нет открытых комнат — создай свою!
+                    </div>
+                ) : (
+                    <div className="space-y-2">
+                        {openRooms.map((room) => (
+                            <div
+                                key={room.id}
+                                className="flex items-center justify-between bg-slate-700 rounded px-4 py-3"
+                            >
+                                <div>
+                                    <div className="font-semibold text-sm">
+                                        #{room.id} · {room.hostName}
+                                    </div>
+                                    <div className="text-xs text-slate-400">
+                                        {MODE_NAMES[room.mode] ?? room.mode} · {room.playerCount}/{room.maxPlayers}
+                                        {room.hasGame && (
+                                            <span className="text-yellow-400 ml-2">· игра идёт</span>
+                                        )}
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() =>
+                                        navigate(`/lobby/${room.id}?name=${encodeURIComponent(user!.nickname)}`)
+                                    }
+                                    disabled={room.hasGame || room.playerCount >= room.maxPlayers}
+                                    className="px-3 py-1 bg-green-600 hover:bg-green-700 rounded text-sm disabled:opacity-40"
+                                >
+                                    Войти
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );
