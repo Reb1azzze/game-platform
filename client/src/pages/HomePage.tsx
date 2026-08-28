@@ -40,7 +40,18 @@ function HomePage() {
     useEffect(() => {
         const loadRooms = () => {
             api.get('/rooms')
-                .then(({ data }) => setOpenRooms(data))
+                .then(({ data }) => {
+                    // Преобразуем сырой формат store в формат UI
+                    const rooms: RoomInfo[] = data.map((r: any) => ({
+                        id: r.id,
+                        playerCount: r.players?.length ?? 0,
+                        maxPlayers: 6,
+                        mode: r.config?.mode ?? 'classic',
+                        hostName: r.players?.[0]?.name ?? '—',
+                        hasGame: false,
+                    }));
+                    setOpenRooms(rooms);
+                })
                 .catch(() => {});
         };
 
